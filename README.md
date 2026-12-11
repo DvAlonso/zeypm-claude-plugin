@@ -73,6 +73,20 @@ in-app step — everything after that is one command:
    lists and manage docs). Copy the connection URL.
 2. Run **`/zeypm:connect`** in Claude Code and paste the URL — it writes the
    project's `.mcp.json`; then `/mcp` completes OAuth in the browser.
+3. After you sign in, pick your agent or create one (named after you by
+   default, like "Dan's Claude"). Everything this session writes is
+   attributed to that agent, owned by you. Teammates can share the same
+   connection: each signs in as their own agent. Manage yours in zeypm under
+   **Settings › Agents**.
+
+Signed in before named agents? Your session still writes as the org's shared
+agent — run `/mcp`, sign out of the zeypm server and sign in again to pick
+your own.
+
+**Two Claude accounts on one machine** (say, a client's account and your
+own): give each its own config directory, e.g.
+`CLAUDE_CONFIG_DIR=~/.claude-acme claude`, and each sign-in gets its own
+agent — "David's Zen Agent", "David's Acme Agent".
 
 Prefer the CLI? `claude mcp add --transport http --scope project zeypm
 <connection-url>` does the same thing.

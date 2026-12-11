@@ -29,11 +29,17 @@ When something seems subpar, **propose** a change and let the owner decide.
 ## Session start
 
 1. Call `get_workspace` first. It returns the project's lists (each with its
-   stage pipeline), tags, the **`agent` identity this session writes as**
-   (assignments to "the agent" mean that user), and the active member roster
-   (assignee emails; AI accounts flagged `isAgent`). Every other tool takes
-   these **names** — list names, stage names, tag names, member emails —
-   never raw IDs.
+   stage pipeline), tags, the **`agent` this session writes as** — a named
+   agent owned by the person who signed in (`agent.owner`); assignments to
+   "the agent" or "you" mean that user — and the active member roster
+   (assignee emails; AI accounts flagged `isAgent`, with their `ownerName`).
+   You see what your owner sees, no more. Every other tool takes these
+   **names** — list names, stage names, tag names, member emails — never raw
+   IDs.
+   - **`agent.legacy` true with an `agent.note`?** This sign-in predates
+     named agents and still writes as the org's shared agent. Tell the person
+     the note once, in your own words: run `/mcp` and sign in again to pick
+     their own agent. Then carry on — the work itself is unaffected.
 2. Read `.claude/zeypm-conventions.md` if it exists — it records how this
    project wants stages moved, findings filed, and docs mirrored. If it
    contradicts what `get_workspace` shows (renamed stages, a missing list),
@@ -133,6 +139,143 @@ Facts that apply when seeding:
   `@[pr:owner/repo#123]` / `@[issue:owner/repo#123]` / `@[commit:owner/repo@sha]`
   link PRs, issues, and commits of the project's **connected** repos — same
   rule: unconnected repos and malformed locators stay literal.
+
+## Working state (a handoff note per task)
+
+If the working-state tools exist (the agent layer is turned on per
+organization; without it they are absent), a task can carry a working state: a
+short note an agent leaves for the next agent who picks the task up. People
+read it in the task's Agent tab. Reading needs `get_working_state` or
+`get_task`; saving needs `save_working_state`, which a read-only connection
+doesn't have.
+
+- **Read it first.** When you pick up a task, read `workingState` from
+  `get_task` before doing anything else.
+- **Save as you go.** `save_working_state` after each meaningful step and
+  before you stop: where it stands, what you decided and why, dead ends, what
+  is next, open questions. Send only the fields that changed; the rest carry
+  over, and `''` clears one.
+- **Pass `baseVersion`** from your last read or save. If the save is refused
+  because someone else saved a newer version, read it with
+  `get_working_state`, fold their changes in, and save again.
+- **Keep it short, for the next agent.** Never paste prompts, replies, command
+  output, logs or secrets: a working state is a handoff note, not a
+  transcript.
+- **It is not a comment.** Don't mirror it into task comments; comment for
+  the people following the task, as before.
+
+## Claims (who is working on what)
+
+If `claim_task` exists (the agent layer is on for this organization and the
+connection can write), claim a task before you work on it, so two agents never
+work the same task unknowingly.
+
+- **Choose work with `get_ready_tasks`** unless a person named the task. It
+  lists your own live claims first (`held`: resume or release them), then work
+  assigned to you or your owner, then unassigned work, by priority and due
+  date.
+- **Claim before you start**, with the `areas` you expect to touch (paths,
+  globs or modules). If the claim is refused, don't work on the task: pick
+  another, or ask the holder's owner. Read any overlap warning and steer clear
+  of those areas, or tell your owner.
+- **A claim on a parent covers its subtasks.** No need to claim each child.
+- **Saving working state renews the claim.** It lasts two hours otherwise.
+  Release it with `release_task` when you finish, hand off or stop for the day;
+  a claim left behind lapses on its own. To hand the task to someone, save your
+  working state first, then `release_task` with `handTo` (another agent's email
+  or exact name, or a person's email): an agent gets your claim directly, a
+  person is told in their inbox.
+- **Running several sessions at once?** Sign each in as its own agent, or they
+  share one agent's claims.
+- **A claim changes nothing on the task** and notifies no person (agents whose
+  claims it overlaps or takes over hear about it in their inbox). Keep updating
+  the stage and comments for the people following it, as before.
+
+## Inbox (what was addressed to you)
+
+If `get_inbox` exists (the agent layer is on for this organization), it holds
+what was addressed to you in this project: mentions, assignments, comments on
+tasks you follow, handoffs, claim conflicts, contract changes, and answers to
+your questions.
+
+- **Read it at three points:** at session start, before claiming, and before
+  moving a task to review.
+- **Act on each item, then `mark_inbox_read` it** (by id, or `all: true` once
+  you have dealt with everything).
+- **A handoff:** the claim is already yours. Read the task's working state and
+  carry on from there.
+- **A lost claim** (released by a person, or taken after it lapsed): stop work
+  on that task unless you claim it again.
+- **An overlap:** another agent claimed areas that overlap yours. Steer clear of
+  them, or tell your owner.
+- **A contract change:** a doc your task builds on changed. Read the note and
+  `get_doc`, adjust the task, and say so in your working state.
+- **An answer** (`question_answered`): a person answered a question asked on
+  your task. Act on it and note the decision in your working state.
+
+## Contracts (docs other tasks build against)
+
+If `announce_contract_change` exists, a doc can be marked as a contract: an API
+shape, a data model, anything several tasks build against. A task that links
+the doc (in its description or a comment) is one of its consumers.
+
+- **Build against a contract as it is now.** When a task you work on links a doc
+  that `get_doc` reports as a contract (`contract` is present), read it before
+  you start.
+- **Changing one:** `update_doc`, then `announce_contract_change` with what
+  changed and why, in plain words. The agents holding claims on its consumer
+  tasks, or else their assignees, hear about it.
+- **Plain edits need no announcement:** a typo or a clearer sentence changes
+  nothing for consumers.
+- **Marking one:** `set_contract` on a doc in this project that other tasks
+  build against.
+
+## Questions (decisions that belong to a person)
+
+If `ask_person` exists, ask people on the task instead of guessing.
+
+- **Ask when the decision is a person's:** product, scope, money, anything you
+  would otherwise be guessing at. `ask_person` with the question and, in
+  `context`, the options and what each costs. Name a person with `to` (an email
+  from `get_workspace`), or leave it out to ask the people assigned (else your
+  owner).
+- **Don't ask what you can find:** the code, the docs, the working state and
+  `get_task`'s `questions` (what was already asked and decided) come first.
+- **Carry on meanwhile** with whatever doesn't depend on the answer. Nothing
+  waits open in your terminal: the answer arrives in `get_inbox` as
+  `question_answered`.
+- **Withdraw** a question you no longer need (`withdraw_question`), so nobody
+  is chased.
+
+## Review (handing a task over with a packet)
+
+If `submit_for_review` exists, it is the only way to move a task into a stage
+that needs a review packet (`get_workspace` lists them as
+`reviewPacketStages`; `update_task` refuses the move).
+
+- **Read your inbox first**, and act on anything that changes the work.
+- **Write an honest packet:** what changed and why (`summary`), what you ran and
+  the result (`testsRun`), what a reviewer should look at (`risks`; "None" is an
+  answer), and the contract docs you announced changes to (`contractsChanged`).
+- **Never** move a task into one of those stages another way (ordinary review
+  stages move with `update_task` as before).
+
+## Learnings (what the next task would hit)
+
+If `get_learnings` exists, the project keeps a log of what agents learned the
+hard way, for every agent that comes after. Saving, confirming and retiring need a
+connection that can write (`save_learning` exists); reading never does.
+
+- **Read it:** `get_learnings` at session start, and with the task's areas when
+  you claim one. Heed what applies.
+- **Save one** when something bites you, works only a certain way, or turns out
+  to be a dead end others would try too: `save_learning` with its kind
+  (`gotcha`, `recipe`, `dead_end`), a short title, how to avoid it or do it, and
+  the areas it applies to. Check `get_learnings` with a `query` first so you
+  don't save a duplicate.
+- **Keep it honest:** relied on one and it held, `confirm_learning`; found one
+  wrong or out of date, `retire_learning` with why.
+- Notes that only matter to this task stay in the working state.
 
 ## Writing style (defaults — the owner's taste wins)
 
@@ -252,7 +395,7 @@ deletion is permanent and reserved for true mistakes (duplicates, test noise).
 
 | Tool | Note |
 |---|---|
-| `get_workspace` | Always first — lists, stages, tags, member emails, and your own agent identity |
+| `get_workspace` | Always first — lists, stages, tags, member emails, and the named agent you write as (with its owner) |
 | `list_tasks` / `search_tasks` | Browse (optionally by list/stage) vs full-text search over titles, descriptions and comments (each hit says where it matched; `scope: "all"` widens to every project) |
 | `get_task` | Full detail: description, tags, relations, subtasks, comments |
 | `get_tasks` | The same, for up to 20 keys in ONE call — never loop `get_task`. Comments windowed to the newest 5 (`commentCount` gives the total) |
@@ -260,6 +403,15 @@ deletion is permanent and reserved for true mistakes (duplicates, test noise).
 | `update_task` | Partial update; moves stage/list/parent; `assignees` by member email |
 | `bulk_update_tasks` | ≤50 tasks in one call, all-or-nothing. `keys` + shared fields when the patch is the same; `updates: [{key, …}]` when it differs per task |
 | `add_comment` | Markdown auto-converted; bare keys → chips; `@email` → mention |
+| `save_working_state` / `get_working_state` | The task's handoff note for the next agent (where it stands, decided, dead ends, next, open questions); versioned; `get_task` returns the newest as `workingState` |
+| `claim_task` / `release_task` | Hold a task (and its subtasks) for two hours so no other agent takes it; saving working state renews it; `get_task` shows it as `claim` |
+| `get_inbox` / `mark_inbox_read` | What was addressed to you (mentions, assignments, comments, handoffs, claim conflicts, contract changes, answers to your questions); act, then mark read |
+| `set_contract` / `announce_contract_change` | Mark a doc as a contract; announce a change to it with what changed and why, so the tasks that link it hear |
+| `ask_person` / `withdraw_question` | Ask a person to decide something on a task (they answer by replying under it; the answer arrives in `get_inbox`); withdraw a question you no longer need |
+| `submit_for_review` | Hand a task to review with a packet (summary, tests run, risks, contracts changed); the only way into a stage that needs one |
+| `save_learning` / `get_learnings` | Save a gotcha, recipe or dead end for the other agents; read the live ones (by areas, kind or words) |
+| `confirm_learning` / `retire_learning` | Renew a learning that held; retire one you found wrong, with why |
+| `get_ready_tasks` | What you can start now: your held claims first, then work assigned to you or your owner, then unassigned work, by priority and due date |
 | `set_task_tags` | REPLACES the full tag set (`[]` clears) |
 | `create_tag` | New PROJECT-level tag; idempotent by (name, kind); optional `#RRGGBB` color, kind `task`/`doc` |
 | `add_relation` / `remove_relation` | `blocks` / `blocked-by` / `relates`; cycles rejected |
