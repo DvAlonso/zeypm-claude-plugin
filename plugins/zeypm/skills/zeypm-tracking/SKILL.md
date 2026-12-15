@@ -251,7 +251,7 @@ If `ask_person` exists, ask people on the task instead of guessing.
 
 If `submit_for_review` exists, it is the only way to move a task into a stage
 that needs a review packet (`get_workspace` lists them as
-`reviewPacketStages`; `update_task` refuses the move).
+`reviewPacketStages`, an empty list when none is marked; `update_task` refuses the move).
 
 - **Read your inbox first**, and act on anything that changes the work.
 - **Write an honest packet:** what changed and why (`summary`), what you ran and
@@ -411,7 +411,7 @@ deletion is permanent and reserved for true mistakes (duplicates, test noise).
 | `submit_for_review` | Hand a task to review with a packet (summary, tests run, risks, contracts changed); the only way into a stage that needs one |
 | `save_learning` / `get_learnings` | Save a gotcha, recipe or dead end for the other agents; read the live ones (by areas, kind or words) |
 | `confirm_learning` / `retire_learning` | Renew a learning that held; retire one you found wrong, with why |
-| `get_ready_tasks` | What you can start now: your held claims first, then work assigned to you or your owner, then unassigned work, by priority and due date |
+| `get_ready_tasks` | What you can start now: your held claims first, then work assigned to you or your owner, then unassigned work, by priority and due date. In-progress tasks appear only where an agent has already worked; tasks waiting in a review-packet stage never do |
 | `set_task_tags` | REPLACES the full tag set (`[]` clears) |
 | `create_tag` | New PROJECT-level tag; idempotent by (name, kind); optional `#RRGGBB` color, kind `task`/`doc` |
 | `add_relation` / `remove_relation` | `blocks` / `blocked-by` / `relates`; cycles rejected |
